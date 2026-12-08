@@ -3,6 +3,7 @@ pub mod adaptive_rag;
 pub mod agentic;
 pub mod answer_orchestrator;
 pub mod artemis_airgap;
+pub mod autoresearch;
 pub mod bounty_runner;
 pub mod cache;
 pub mod config;
@@ -126,6 +127,7 @@ pub use typed_extractor::{
 };
 pub use reranker::{
     CrossSignalReranker, NeuralRerankBackend, NeuralReranker, RerankedCandidate, RerankerConfig,
+    RerankerWeights,
 };
 pub use rag_eval::{score_markdown_hygiene, MemoEvalMetrics, RagEvalHarness, RagEvalReport};
 pub use memo_protocol::{
@@ -135,6 +137,13 @@ pub use memo_protocol::{
     CandidateEntityState, MemoProtocolConfig, MemoStage,
     Stage1ClueProbeOutput, Stage2EntityPinDecision, Stage2TurnDirective,
     UncertainAnswerStreakTracker,
+};
+pub use autoresearch::{
+    evaluate_params_isolated, AutoresearchBenchmarkCorpus, AutoresearchBudget,
+    AutoresearchRatchet, AutoresearchRunSummary, BenchmarkDocument, BenchmarkQueryCase,
+    ChunkerRatchetParams, HybridRrfRatchetParams, IterationHistoryRecord, IterationMetrics,
+    IterationStatus, QueryEvalBreakdown, RerankerRatchetParams, RetrievalRatchetParams,
+    SplitMix64,
 };
 pub use dfir_consensus::{
     DfirConsensusVerdict, DfirTelemetryInput, DfirVoterReport, MultiVoterConsensusEngine,

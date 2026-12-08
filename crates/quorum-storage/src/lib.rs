@@ -30,8 +30,8 @@ pub use document_catalog::{
     derive_work_cluster_id, CatalogFileIdentity, DocumentCatalog, DocumentCatalogEntry,
 };
 pub use engine::{
-    CompactionStats, PrefixPurgeReport, PrefixTierUpdateReport, SearchMode, StorageEngine,
-    StorageSearchQuery,
+    CompactionStats, HybridSearchParams, PrefixPurgeReport, PrefixTierUpdateReport, SearchMode,
+    StorageEngine, StorageSearchQuery,
 };
 pub use error::StorageError;
 pub use tantivy_fts::DistinctWorkHit;

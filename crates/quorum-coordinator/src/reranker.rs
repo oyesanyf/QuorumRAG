@@ -34,6 +34,28 @@ impl Default for RerankerConfig {
     }
 }
 
+/// Tunable signal weights for second-stage `CrossSignalReranker`.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RerankerWeights {
+    pub prior_weight: f32,
+    pub subject_exact_bonus: f32,
+    pub lexical_weight: f32,
+    pub proximity_bonus: f32,
+    pub sub_q_weight: f32,
+}
+
+impl Default for RerankerWeights {
+    fn default() -> Self {
+        Self {
+            prior_weight: 0.45,
+            subject_exact_bonus: 0.45,
+            lexical_weight: 0.25,
+            proximity_bonus: 0.14,
+            sub_q_weight: 0.22,
+        }
+    }
+}
+
 /// Detailed diagnostic score breakdown for a single reranked chunk.
 #[derive(Debug, Clone)]
 pub struct RerankedCandidate {
@@ -59,6 +81,27 @@ impl CrossSignalReranker {
         top_k: usize,
         config: RerankerConfig,
     ) -> Vec<RerankedCandidate> {
+        Self::rerank_with_weights(
+            query,
+            primary_subject,
+            sub_questions,
+            candidates,
+            top_k,
+            config,
+            RerankerWeights::default(),
+        )
+    }
+
+    /// Reranks `candidates` using explicit `RerankerWeights` alongside `RerankerConfig`.
+    pub fn rerank_with_weights(
+        query: &str,
+        primary_subject: Option<&str>,
+        sub_questions: &[String],
+        candidates: Vec<ScoredChunk>,
+        top_k: usize,
+        config: RerankerConfig,
+        weights: RerankerWeights,
+    ) -> Vec<RerankedCandidate> {
         if candidates.is_empty() || top_k == 0 {
             return Vec::new();
         }
@@ -82,12 +125,13 @@ impl CrossSignalReranker {
         let mut scored: Vec<RerankedCandidate> = candidates
             .into_iter()
             .map(|sc| {
-                Self::score_one(
+                Self::score_one_with_weights(
                     sc,
                     subj_low.as_deref(),
                     &subj_tokens,
                     &query_tokens,
                     &sub_q_token_sets,
+                    weights,
                 )
             })
             .collect();
@@ -126,12 +170,13 @@ impl CrossSignalReranker {
         scored
     }
 
-    fn score_one(
+    fn score_one_with_weights(
         mut sc: ScoredChunk,
         subj_low: Option<&str>,
         subj_tokens: &[String],
         query_tokens: &[String],
         sub_q_token_sets: &[Vec<String>],
+        weights: RerankerWeights,
     ) -> RerankedCandidate {
         let text_low = sc.chunk.text_content.to_ascii_lowercase();
         let file_name_low = sc
@@ -143,17 +188,23 @@ impl CrossSignalReranker {
             .to_ascii_lowercase();
         let combined_haystack = format!("{file_name_low}\n{text_low}");
 
+        let subj_scale = if weights.subject_exact_bonus.is_finite() {
+            (weights.subject_exact_bonus / 0.45).clamp(0.0, 3.0)
+        } else {
+            1.0
+        };
+
         // 1. Subject phrase adjacency & full-name anchoring
         let (subject_anchored, subject_bonus) = if let Some(subj) = subj_low {
             if combined_haystack.contains(subj) {
-                (true, 0.45f32)
+                (true, weights.subject_exact_bonus)
             } else if subj_tokens.len() >= 2 && has_tokens_within_window(&text_low, subj_tokens, 64) {
-                (true, 0.35f32)
+                (true, 0.35f32 * subj_scale)
             } else if subj_tokens.len() >= 2 && subj_tokens.iter().all(|t| combined_haystack.contains(t.as_str())) {
                 // Both tokens exist somewhere, weaker than adjacent phrase
-                (true, 0.12f32)
+                (true, 0.12f32 * subj_scale)
             } else {
-                (false, -0.35f32)
+                (false, -0.35f32 * subj_scale)
             }
         } else {
             (false, 0.0f32)
@@ -171,7 +222,7 @@ impl CrossSignalReranker {
             }
         }
         let sub_q_bonus = if !sub_q_token_sets.is_empty() {
-            0.22 * (sub_question_hits as f32 / sub_q_token_sets.len() as f32)
+            weights.sub_q_weight * (sub_question_hits as f32 / sub_q_token_sets.len() as f32)
         } else {
             0.0
         };
@@ -194,7 +245,7 @@ impl CrossSignalReranker {
                 140,
             )
         {
-            0.14f32
+            weights.proximity_bonus
         } else {
             0.0
         };
@@ -217,10 +268,10 @@ impl CrossSignalReranker {
         let distractor_penalty = if looks_fictional_or_roleplay { -0.45f32 } else { 0.0f32 };
 
         let prior = sc.score.clamp(0.0, 1.5);
-        let combined_score = (prior * 0.45
+        let combined_score = (prior * weights.prior_weight
             + subject_bonus
             + sub_q_bonus
-            + lexical_coverage * 0.25
+            + lexical_coverage * weights.lexical_weight
             + proximity_bonus
             + title_bonus
             + distractor_penalty)

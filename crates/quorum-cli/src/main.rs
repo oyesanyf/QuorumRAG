@@ -1,6 +1,6 @@
 use clap::Parser;
 use anyhow::Result;
-use quorum_cli::{run_issue_cert, run_buyer_pull, Cli, Commands};
+use quorum_cli::{run_autoresearch, run_buyer_pull, run_issue_cert, Cli, Commands};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -13,6 +13,9 @@ async fn main() -> Result<()> {
         }
         Commands::MarketplaceBuyerPull(ref args) => {
             let _summary = run_buyer_pull(args).await?;
+        }
+        Commands::Autoresearch(ref args) => {
+            let _summary = run_autoresearch(args).await?;
         }
     }
 

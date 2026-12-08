@@ -12,6 +12,8 @@ quorum-atlaskv = { workspace = true }
 quorum-contract = { workspace = true }
 quorum-storage = { workspace = true }
 quorum-network = { workspace = true }
+quorum-ingest = { workspace = true }
+tempfile = { workspace = true }
 
 tokio = { workspace = true }
 futures = { workspace = true }
@@ -42,9 +44,7 @@ bytes = "1.12"
 reqwest = { version = "0.12", features = ["json"] }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 quorum-classifier = { workspace = true }
-quorum-ingest = { workspace = true }
 quorum-ui = { workspace = true }
 axum = { version = "0.7", features = ["macros", "tokio"] }
 tower = "0.5"

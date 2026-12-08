@@ -82,8 +82,20 @@ impl RrfCombiner {
     /// preserving the actual peer identity in `ScoredChunk.source_peer`.
     pub fn fuse_rankings_with_peers(
         local_results: Vec<ScoredChunk>,
+        remote_peer_lists: Vec<(String, Vec<CandidateChunkDto>)>,
+        k: f32,
+        top_k: usize,
+    ) -> Vec<ScoredChunk> {
+        Self::fuse_rankings_with_peers_boost(local_results, remote_peer_lists, k, 1.25, top_k)
+    }
+
+    /// Combines local rankings and remote peer candidate lists with a configurable
+    /// multi-peer consensus boost multiplier applied to chunks corroborated across >= 2 peers.
+    pub fn fuse_rankings_with_peers_boost(
+        local_results: Vec<ScoredChunk>,
         mut remote_peer_lists: Vec<(String, Vec<CandidateChunkDto>)>,
         k: f32,
+        consensus_boost: f32,
         top_k: usize,
     ) -> Vec<ScoredChunk> {
         // Sort remote peer lists deterministically by peer_id ASC before iteration
@@ -174,12 +186,17 @@ impl RrfCombiner {
             }
         }
 
-        // 3. Finalize scores with 1.25x multi-peer consensus boost for chunks seen across >= 2 peers
+        // 3. Finalize scores with multi-peer consensus boost for chunks seen across >= 2 peers
+        let boost = if consensus_boost.is_finite() && consensus_boost >= 1.0 {
+            consensus_boost
+        } else {
+            1.25
+        };
         let mut fused: Vec<ScoredChunk> = rrf_map
             .into_iter()
             .map(|(_hash, (base_score, mut chunk, peers))| {
                 let final_score = if peers.len() >= 2 {
-                    base_score * 1.25
+                    base_score * boost
                 } else {
                     base_score
                 };
