@@ -1335,6 +1335,7 @@ impl AutoresearchRatchet {
         let mut discarded_count = 0usize;
         let mut crashed_count = 0usize;
 
+        let baseline_latency_ok = baseline_metrics.p95_latency_ms <= MAX_P95_LATENCY_MS;
         let base_rec = IterationHistoryRecord {
             iter: 0,
             timestamp_utc: Utc::now().to_rfc3339(),
@@ -1342,8 +1343,15 @@ impl AutoresearchRatchet {
             status: IterationStatus::Baseline,
             ratchet_score: baseline_score,
             delta: 0.0,
-            gate_passed: true,
-            gate_reason: "baseline".to_string(),
+            gate_passed: baseline_latency_ok,
+            gate_reason: if baseline_latency_ok {
+                "baseline".to_string()
+            } else {
+                format!(
+                    "baseline_p95_latency_ms {:.2} > {:.1}",
+                    baseline_metrics.p95_latency_ms, MAX_P95_LATENCY_MS
+                )
+            },
             driver: "baseline".to_string(),
             hypothesis: "initial baseline configuration".to_string(),
             params: initial_params,
