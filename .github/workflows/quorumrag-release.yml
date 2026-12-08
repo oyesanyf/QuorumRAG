@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 0.9.4)'
+        description: 'Release version (e.g. 0.9.6)'
         required: false
-        default: '0.9.4'
+        default: '0.9.6'
+      publish_release:
+        description: 'Publish GitHub Release and prune older releases (true/false)'
+        required: false
+        default: 'false'
 
 permissions: read-all
 
@@ -624,6 +628,7 @@ jobs:
           rm -rf .witness
 
       - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.publish_release == 'true'
         uses: softprops/action-gh-release@c062e08bd532815e2082a85e87e3ef29c3e6d191 # v2.0.8
         with:
           tag_name: ${{ steps.release_meta.outputs.tag_name }}
@@ -634,6 +639,7 @@ jobs:
           make_latest: true
 
       - name: Prune Superseded Releases & Actions Build Artifacts (Keep Only Most Recent Build Set)
+        if: github.event_name == 'push' || inputs.publish_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
