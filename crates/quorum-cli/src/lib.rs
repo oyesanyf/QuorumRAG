@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 
 pub mod commands;
 
+pub use commands::autoresearch::{run_autoresearch, AutoresearchArgs};
 pub use commands::issue_cert::{run_issue_cert, MarketplaceIssueCertArgs};
 pub use commands::buyer_pull::{run_buyer_pull, MarketplaceBuyerPullArgs, BuyerPullSummary};
 
@@ -25,4 +26,8 @@ pub enum Commands {
     /// Execute an end-to-end pull of training data from a localhost or remote seller daemon
     #[command(name = "marketplace-buyer-pull", visible_alias = "buyer-pull")]
     MarketplaceBuyerPull(MarketplaceBuyerPullArgs),
+
+    /// Run local autonomous retrieval, RRF, and chunking parameter ratchet
+    #[command(name = "autoresearch")]
+    Autoresearch(AutoresearchArgs),
 }

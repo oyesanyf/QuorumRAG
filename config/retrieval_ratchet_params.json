@@ -1,0 +1,23 @@
+{
+  "chunker": {
+    "target_chunk_size": 500,
+    "chunk_overlap": 100,
+    "min_chunk_size": 40
+  },
+  "hybrid_rrf": {
+    "rrf_k": 60.0,
+    "dense_weight": 0.05,
+    "sparse_weight": 1.0,
+    "candidate_multiplier": 2,
+    "multi_peer_consensus_boost": 1.25
+  },
+  "reranker": {
+    "distractor_floor_ratio": 0.28,
+    "min_retained": 3,
+    "prior_weight": 0.45,
+    "subject_exact_bonus": 0.45,
+    "lexical_weight": 0.25,
+    "proximity_bonus": 0.14,
+    "sub_q_weight": 0.22
+  }
+}

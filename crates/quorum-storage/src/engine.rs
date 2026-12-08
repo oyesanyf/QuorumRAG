@@ -92,6 +92,42 @@ impl StorageSearchQuery {
     }
 }
 
+/// Tunable parameters for hybrid RRF storage search (`StorageEngine::search_hybrid_with_params`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HybridSearchParams {
+    /// Reciprocal Rank Fusion damping constant `k` (default: 60.0).
+    pub rrf_k: f32,
+    /// Dense vector ranking weight in RRF (default: 0.05 non-neural, 1.0 neural).
+    pub dense_weight: f32,
+    /// Sparse Tantivy BM25 ranking weight in RRF (default: 1.0).
+    pub sparse_weight: f32,
+    /// Candidate pool multiplier applied to `(top_k + exclude_chunk_ids.len())` (default: 2).
+    pub candidate_multiplier: usize,
+}
+
+impl Default for HybridSearchParams {
+    fn default() -> Self {
+        Self {
+            rrf_k: 60.0,
+            dense_weight: 0.05,
+            sparse_weight: 1.0,
+            candidate_multiplier: 2,
+        }
+    }
+}
+
+impl HybridSearchParams {
+    /// Returns default hybrid search parameters calibrated for neural vs. offline embeddings.
+    pub fn for_engine(is_neural: bool) -> Self {
+        Self {
+            rrf_k: 60.0,
+            dense_weight: if is_neural { 1.0 } else { 0.05 },
+            sparse_weight: 1.0,
+            candidate_multiplier: 2,
+        }
+    }
+}
+
 /// Results and metrics from storage compaction.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompactionStats {
@@ -589,12 +625,35 @@ impl StorageEngine {
         top_k: usize,
         exclude_chunk_ids: &[String],
     ) -> Result<Vec<ScoredChunk>, StorageError> {
+        self.search_hybrid_with_params(
+            text,
+            vector,
+            max_tier,
+            top_k,
+            exclude_chunk_ids,
+            HybridSearchParams::for_engine(self.is_neural()),
+        )
+        .await
+    }
+
+    /// Hybrid search combining vector search and BM25 full-text search with explicit RRF weights,
+    /// damping constant `k`, and candidate pool multiplier.
+    pub async fn search_hybrid_with_params(
+        &self,
+        text: &str,
+        vector: &[f32],
+        max_tier: u8,
+        top_k: usize,
+        exclude_chunk_ids: &[String],
+        params: HybridSearchParams,
+    ) -> Result<Vec<ScoredChunk>, StorageError> {
         if top_k == 0 {
             return Ok(Vec::new());
         }
 
         let exclude_set: HashSet<&str> = exclude_chunk_ids.iter().map(|s| s.as_str()).collect();
-        let candidate_limit = (top_k + exclude_chunk_ids.len()).saturating_mul(2).clamp(16, 256);
+        let mult = params.candidate_multiplier.clamp(1, 16);
+        let candidate_limit = (top_k + exclude_chunk_ids.len()).saturating_mul(mult).clamp(16, 256);
         let (text_hits, vector_hits) = if !vector.is_empty() && vector.iter().any(|&v| v != 0.0) {
             let (text_res, vector_res) = tokio::join!(
                 self.search_text(text, max_tier, candidate_limit),
@@ -613,10 +672,22 @@ impl StorageEngine {
             .filter(|s| s.score > 0.0 && !exclude_set.contains(s.chunk.chunk_id.as_str()))
             .collect();
 
-        let (text_weight, vector_weight) = if self.is_neural() {
-            (1.0f32, 1.0f32)
+        let rrf_k = if params.rrf_k.is_finite() && params.rrf_k > 0.0 {
+            params.rrf_k
         } else {
-            (1.0f32, 0.05f32)
+            60.0
+        };
+        let vector_weight = if params.dense_weight.is_finite() && params.dense_weight >= 0.0 {
+            params.dense_weight
+        } else if self.is_neural() {
+            1.0f32
+        } else {
+            0.05f32
+        };
+        let text_weight = if params.sparse_weight.is_finite() && params.sparse_weight >= 0.0 {
+            params.sparse_weight
+        } else {
+            1.0f32
         };
 
         let mut current_rank = 1;
@@ -624,7 +695,7 @@ impl StorageEngine {
             if i > 0 && (scored.score - relevant_vector_hits[i - 1].score).abs() > 1e-6 {
                 current_rank = i + 1;
             }
-            let rrf = vector_weight / (60.0 + current_rank as f32);
+            let rrf = vector_weight / (rrf_k + current_rank as f32);
             let entry = rrf_map
                 .entry((scored.chunk.chunk_id.clone(), scored.chunk.file_path.clone()))
                 .or_insert((0.0, scored.chunk.clone()));
@@ -642,7 +713,7 @@ impl StorageEngine {
             if i > 0 && (scored.score - relevant_text_hits[i - 1].score).abs() > 1e-6 {
                 current_rank = i + 1;
             }
-            let rrf = text_weight / (60.0 + current_rank as f32);
+            let rrf = text_weight / (rrf_k + current_rank as f32);
             let entry = rrf_map
                 .entry((scored.chunk.chunk_id.clone(), scored.chunk.file_path.clone()))
                 .or_insert((0.0, scored.chunk.clone()));
